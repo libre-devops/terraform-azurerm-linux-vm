@@ -1,0 +1,115 @@
+# Provider arguments and blocks this module deliberately does not expose.
+#
+# `just schema-coverage` (and CI) compares every resource in the module with the provider schema and
+# fails on any argument or block the module does not set, any deprecated or removed one it still
+# sets, and a missing timeouts block. A gap left on purpose is listed here with the reason, so the
+# decision is reviewed in the pull request. path is the resource type, then the argument or block,
+# with nested blocks separated by dots. An entry that no longer matches a gap fails the check too.
+
+exclusions:
+  - path: azurerm_monitor_data_collection_rule.data_sources.data_import
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      data_import data source would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.data_sources.iis_log
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; an
+      iis_log data source would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.data_sources.log_file
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      log_file data source would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.data_sources.platform_telemetry
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      platform_telemetry data source would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.data_sources.prometheus_forwarder
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      prometheus_forwarder data source would make it a different rule. Manage any other rule with
+      the libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.data_sources.syslog
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      syslog data source would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.data_sources.windows_event_log
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      windows_event_log data source would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.data_sources.windows_firewall_log
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      windows_firewall_log data source would make it a different rule. Manage any other rule with
+      the libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.data_sources.extension
+    reason: >-
+      The only extension data source a VM Insights rule takes is the Map data (DependencyAgent,
+      stream Microsoft-ServiceMap), which needs the Dependency agent extension on every VM, and this
+      module does not install it. Any other extension data source makes it a different rule: use the
+      libre-devops/data-collection module.
+  - path: azurerm_monitor_data_collection_rule.destinations.azure_monitor_metrics
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; an
+      azure_monitor_metrics destination would make it a different rule. Manage any other rule with
+      the libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.destinations.event_hub
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; an
+      event_hub destination would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.destinations.event_hub_direct
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; an
+      event_hub_direct destination would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.destinations.monitor_account
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      monitor_account destination would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.destinations.storage_blob
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      storage_blob destination would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.destinations.storage_blob_direct
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      storage_blob_direct destination would make it a different rule. Manage any other rule with the
+      libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.destinations.storage_table_direct
+    reason: >-
+      The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
+      storage_table_direct destination would make it a different rule. Manage any other rule with
+      the libre-devops/data-collection module and associate it with the VMs there.
+  - path: azurerm_monitor_data_collection_rule.identity
+    reason: >-
+      A rule's managed identity only authenticates its direct-to-store destinations
+      (storage_blob_direct, storage_table_direct, event_hub_direct), which the VM Insights rule
+      never has; the agent sends to Log Analytics with the VM's own identity.
+  - path: azurerm_monitor_data_collection_rule.stream_declaration
+    reason: >-
+      Stream declarations define custom streams for custom data; the VM Insights rule only uses the
+      built-in Microsoft-InsightsMetrics stream. Use the libre-devops/data-collection module for a
+      rule with custom streams.
+  - path: azurerm_monitor_data_collection_rule_association.data_collection_endpoint_id
+    reason: >-
+      An association links a VM to exactly one rule or one endpoint. The module's vm_insights
+      association sets the rule, and its vm_insights_endpoint association sets
+      vm_insights.data_collection_endpoint_id, so this argument is set on the one and left unset on
+      the other.
+  - path: azurerm_monitor_data_collection_rule_association.data_collection_rule_id
+    reason: >-
+      Goes with data_collection_endpoint_id: the vm_insights_endpoint association sets the endpoint,
+      so it cannot also set a rule.
+  - path: azurerm_resource_provider_registration.feature
+    reason: >-
+      Features are azurerm_resource_provider_feature_registration resources in this module
+      (resource_provider_feature_registrations); setting the inline block as well would manage the
+      same feature from two resources.

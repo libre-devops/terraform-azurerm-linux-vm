@@ -16,8 +16,12 @@ locals {
         version   = "latest"
       }
       : v.source_image_reference
-    ) if v.source_image_id == null
+    ) if v.source_image_id == null && v.os_managed_disk_id == null
   }
+
+  # VMs that attach an existing OS disk instead of building one from an image: azurerm cannot manage
+  # their OS profile, so the VM resource leaves those arguments unset for them.
+  attaches_os_disk = { for k, v in var.linux_virtual_machines : k => v.os_managed_disk_id != null }
 
   # Effective marketplace plan: an explicit plan wins, otherwise a plan carried by the catalog entry
   # (Rocky) flows automatically.
@@ -89,6 +93,10 @@ locals {
   vm_insights_enabled = var.vm_insights != null
   monitored_vms       = local.vm_insights_enabled ? { for k, v in var.linux_virtual_machines : k => v if v.monitor_agent_enabled && v.identity.type != "None" } : {}
   create_dcr          = local.vm_insights_enabled && try(var.vm_insights.data_collection_rule_id, null) == null
+
+  # With a data collection endpoint set (Azure Monitor private link), every monitored VM is also
+  # associated with it.
+  endpoint_associated_vms = try(var.vm_insights.data_collection_endpoint_id, null) != null ? local.monitored_vms : {}
 
   # The created DCR's name carries the OS, so a windows-vm and a linux-vm call in one resource group
   # no longer collide on dcr-vminsights-<rg> (a 409 Conflict). Two calls of the same OS in one group

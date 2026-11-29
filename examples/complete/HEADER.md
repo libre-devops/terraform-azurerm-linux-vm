@@ -19,7 +19,8 @@ private DNS zones auto-registering every VM, a free Developer bastion as the onl
 anywhere), an NSG on the VM subnet admitting SSH only from inside the vnet, a key vault holding ephemerally generated SSH keys (both halves written
 write-only, the private key never touches Terraform state), Log Analytics with VM Insights wired to
 every VM through their system identities, and two hardened VMs exercising the full surface: a catalog
-image with data disks (auto LUNs) and a run command, and an explicit image reference with spot
+image with data disks (auto LUNs, closed to the network by default), timeouts and a run command,
+and an explicit image reference with spot
 pricing, a zone, a static private IP, accelerated networking, and a Premium OS disk. Run it with
 `just e2e complete`, which applies the stack then always destroys it.
 

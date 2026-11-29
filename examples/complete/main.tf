@@ -29,14 +29,14 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
 
 module "network" {
   source  = "libre-devops/network/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -53,7 +53,7 @@ module "network" {
 # allows) with SSH admitted only from inside the vnet, which is where the bastion lives.
 module "nsg" {
   source  = "libre-devops/nsg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -83,7 +83,7 @@ module "nsg" {
 # Forward and reverse private DNS, auto-registering every VM in the vnet.
 module "private_dns" {
   source  = "libre-devops/private-dns-zone/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   tags              = module.tags.tags
@@ -116,7 +116,7 @@ module "private_dns" {
 # vnet-link updates can hold it in Updating.
 module "bastion" {
   source  = "libre-devops/bastion/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -134,7 +134,7 @@ module "bastion" {
 # The vault the generated SSH keys land in (write-only; the private key never touches state).
 module "keyvault" {
   source  = "libre-devops/keyvault/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -173,7 +173,7 @@ module "keyvault" {
 # SSH keys: generated ephemerally, both halves vaulted write-only, the public half feeding the VMs.
 module "ssh_key" {
   source  = "libre-devops/ssh-key/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -190,7 +190,7 @@ module "ssh_key" {
 # Observability: Log Analytics backing VM Insights for every VM below.
 module "log_analytics" {
   source  = "libre-devops/log-analytics-workspace/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -200,8 +200,15 @@ module "log_analytics" {
 }
 
 # The VMs: secure defaults throughout (SSH-only with the vaulted key, Trusted Launch, system
-# identities, managed boot diagnostics), VM Insights wired via the module, and the full per-VM
-# surface exercised across the pair.
+# identities, managed boot diagnostics, data disks closed to the network), VM Insights wired via the
+# module, and the full per-VM surface exercised across the pair.
+#
+# The remaining optionals need prerequisites this example does not build; set them when you have
+# those:
+#   vm_insights.data_collection_endpoint_id = <data collection endpoint id>  # Azure Monitor private link
+#   os_managed_disk_id                      = <existing OS disk id>          # instead of an image
+#   data_disks[*].network_access_policy     = "AllowPrivate"                 # with disk_access_id
+#   data_disks[*].disk_access_id            = <disk access id>
 module "linux_vm" {
   source = "../../"
 
@@ -226,8 +233,16 @@ module "linux_vm" {
 
       data_disks = {
         "datadisk01-${local.vm_app}" = { disk_size_gb = 32 }
-        "datadisk02-${local.vm_app}" = { disk_size_gb = 64, storage_account_type = "Premium_LRS", caching = "ReadOnly" }
+        "datadisk02-${local.vm_app}" = {
+          disk_size_gb         = 64
+          storage_account_type = "Premium_LRS"
+          caching              = "ReadOnly"
+          attachment_timeouts  = { create = "30m" }
+        }
       }
+
+      # Timeouts pass straight to the VM; the keys left out keep the provider's defaults.
+      timeouts = { create = "60m", delete = "60m" }
 
       run_command = {
         script = "echo \"provisioned $(hostname) at $(date -u +%FT%TZ)\""

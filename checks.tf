@@ -32,3 +32,12 @@ check "public_ps_are_visible" {
     error_message = "These VMs attach a public IP to their NIC: ${join(", ", sort([for k, v in var.linux_virtual_machines : k if v.public_ip_address_id != null]))}. Prefer a bastion (the bastion module's Developer SKU is free) unless direct exposure is deliberate."
   }
 }
+
+# Data disks default to no public network access and a DenyAll policy; opening one up should be
+# visible too (an Upload disk needs it, but most disks never do).
+check "data_disk_network_access_optins_are_visible" {
+  assert {
+    condition     = alltrue([for k, d in local.data_disks : !d.disk.public_network_access_enabled && d.disk.network_access_policy != "AllowAll"])
+    error_message = "These data disks allow network access from anywhere (public_network_access_enabled or network_access_policy AllowAll): ${join(", ", sort([for k, d in local.data_disks : k if d.disk.public_network_access_enabled || d.disk.network_access_policy == "AllowAll"]))}. The default DenyAll, or AllowPrivate with a disk access resource, is the secure posture."
+  }
+}

@@ -32,15 +32,19 @@ VMs keyed by name, each with its own NIC, built so the SECURE shape is the ZERO-
 - **Trusted Launch** (secure boot + vTPM) on by default.
 - **A system-assigned managed identity** on every VM (what the monitor agent and RBAC grants use).
 - **Managed boot diagnostics** and **platform patch assessment** on by default.
+- **Data disks closed to the network**: no public network access and a `DenyAll` network access
+  policy, where Azure's own default is `AllowAll` from anywhere. Opening a disk is plan-visible.
 - **Public IPs are inputs only** (they live in the public-ip module), and attaching one is
   plan-visible; the intended door is the bastion module's free Developer SKU.
 
 **The image catalog** replaces the old external "SKU calculator" modules: `source_image_simple`
 takes a friendly key (`Ubuntu2204`, `Ubuntu2404`, `Debian12`, `RHEL9`, `Sles15`, `Rocky9`; discover
 them via the `image_catalog_keys` output) resolving to marketplace references verified against the
-live platform, all Gen2 and Trusted Launch capable; Rocky carries its marketplace plan automatically. `source_image_reference` and `source_image_id` remain
-first-class, and marketplace `plan` images get their `azurerm_marketplace_agreement` created
-(deduplicated) when `accept_marketplace_agreement = true`.
+live platform, all Gen2 and Trusted Launch capable; Rocky carries its marketplace plan
+automatically. `source_image_reference` and `source_image_id` remain first-class, `os_managed_disk_id`
+attaches an existing OS disk instead (the VM then keeps the disk's own OS profile, which azurerm
+cannot manage, so the module leaves those arguments unset), and marketplace `plan` images get their
+`azurerm_marketplace_agreement` created (deduplicated) when `accept_marketplace_agreement = true`.
 
 **VM Insights in one attribute**: `vm_insights = { log_analytics_workspace_id = ... }` installs the
 Azure Monitor agent on every VM (per-VM opt-out), creates the VM Insights data collection rule (or
@@ -48,18 +52,49 @@ associates an existing `data_collection_rule_id`), and associates each VM, using
 identities. The created rule is named `dcr-vminsights-linux-<resource group>` (override with
 `data_collection_rule_name`), so windows-vm and linux-vm calls in one resource group no longer
 collide on it; the rule is OS-agnostic, so sharing one through `data_collection_rule_id` is the
-leanest shape when several calls send to the same workspace.
+leanest shape when several calls send to the same workspace. For Azure Monitor private link,
+`data_collection_endpoint_id` sets the rule's endpoint and associates every monitored VM with it.
+The rule's description, kind, sampling interval and an ingestion-time transformation
+(`transform_kql`) are inputs too, and `monitor_agent` passes settings to each VM's agent extension
+(for example a user-assigned identity for the agent to authenticate with).
 
 **The rest of the surface**: flexible identity (SystemAssigned by default, UserAssigned, both, or
 None), a `cloud_init` convenience that base64-encodes plain cloud-init YAML for you (the
 often-forgotten step), data disks with auto-assigned LUNs, spot pricing, zones and every placement
 option (availability sets, VMSS attachment, proximity groups, capacity reservations, dedicated
-hosts), ASG associations, static private IPs, accelerated networking, encryption at host, gallery
+hosts), ASG associations, static private IPs, secondary IPv4 and IPv6 addresses, NVA auxiliary
+modes, gateway load balancer chaining, accelerated networking, encryption at host, gallery
 applications, key vault certificate secrets, termination and OS image notifications, modern run
-commands, and full patching controls. The often-forgotten subscription plumbing is opt-in and
-conditional too: `resource_provider_feature_registrations` (for example
-`Microsoft.Compute/EncryptionAtHost`, which a check reminds you about) and
-`resource_provider_registrations`, both documented as subscription-wide and single-owner.
+commands with parameters and blob output, and full patching controls. The often-forgotten
+subscription plumbing is opt-in and conditional too: `resource_provider_feature_registrations` (for
+example `Microsoft.Compute/EncryptionAtHost`, which a check reminds you about) and
+`resource_provider_registrations`, both documented as subscription-wide and single-owner. azurerm 5
+registers no resource providers by default, and the calling provider block's
+`resource_providers_to_register` is the usual place for the namespaces a stack needs; the module's
+`resource_provider_registrations` must not repeat one listed there, since azurerm refuses to manage
+a namespace the provider block registers itself.
+
+Every argument and block of every resource the module manages can be set through an input, except
+these, left out on purpose:
+
+- on the VM Insights data collection rule, the data sources other than the performance counters,
+  the destinations other than Log Analytics, `stream_declaration` and `identity`: they would make
+  it a different rule (the Map data needs the Dependency agent, which the module does not install,
+  and a rule identity only serves direct-to-store destinations). Use the data-collection module for
+  any other rule;
+- `data_collection_endpoint_id` on the rule association and `data_collection_rule_id` on the
+  endpoint association: an association links a VM to exactly one rule or one endpoint, so each
+  association sets one of the two;
+- the inline `feature` block of `azurerm_resource_provider_registration`: features are
+  `resource_provider_feature_registrations`, and both would manage the same feature.
+
+**Timeouts:** every resource takes them, each key optional with no default, so the provider's own
+default applies unless you set one. Per VM: `timeouts` (the VM), `nic_timeouts`,
+`asg_association_timeouts`, `dcr_association_timeouts`, `dce_association_timeouts`,
+`monitor_agent.timeouts`, `run_command.timeouts`, and per data disk `timeouts` and
+`attachment_timeouts`. Per call: `vm_insights.data_collection_rule_timeouts`,
+`marketplace_agreement_timeouts`, `resource_provider_registration_timeouts` and
+`resource_provider_feature_registration_timeouts`.
 
 ## Disclaimers (from the provider, worth knowing)
 
@@ -67,18 +102,22 @@ conditional too: `resource_provider_feature_registrations` (for example
   block).
 - All arguments, including the administrator login and password, are stored in the raw state as
   plain text: protect the state.
-- `azurerm_linux_virtual_machine` does not support unmanaged disks or attaching existing OS disks
-  (capture an image, or fall back to `azurerm_virtual_machine`).
+- `azurerm_linux_virtual_machine` does not support unmanaged disks. It attaches an existing OS disk
+  (`os_managed_disk_id`) but cannot then manage the OS profile: the admin account, SSH keys,
+  computer name, custom data, secrets and patch settings stay as the disk has them, and gallery
+  applications cannot be added.
+- The OS disk the VM creates keeps Azure's default network access (`AllowAll`), which
+  `azurerm_linux_virtual_machine` has no argument for; the data disks this module creates do not.
 - `public_ip_address` outputs may be unpopulated for Dynamic public IPs.
-- `vm_agent_platform_updates_enabled` is platform-controlled and read-only; this module does not
-  touch it.
+- `vm_agent_platform_updates_enabled` is platform-controlled and, since azurerm 5, read-only; the
+  `linux_virtual_machines` output reports it.
 
 ## Usage
 
 ```hcl
 module "linux_vm" {
   source  = "libre-devops/linux-vm/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids["rg-ldo-uks-prd-001"]
   location          = "uksouth"
@@ -105,6 +144,45 @@ module "linux_vm" {
 }
 ```
 
+## Upgrading from 4.x
+
+This release needs azurerm `>= 5.0.0, < 6.0.0`. azurerm 5 removed or renamed nothing this module
+sets (it made `vm_agent_platform_updates_enabled` read-only, which the module never set), so no
+input is renamed or removed: a 4.x call works without edits. Two things a caller should know:
+
+- **Existing data disks are closed to the network on the first apply.** Each data disk now defaults
+  to `public_network_access_enabled = false` and `network_access_policy = "DenyAll"`, an in-place
+  update of disks a 4.x call created with Azure's `AllowAll`. That stops SAS export and upload,
+  not attaching or backups. To keep a disk open, set both on its `data_disks` entry, which a check
+  then makes visible.
+- **azurerm 5 registers no resource providers by default.** The calling stack's provider block
+  should list what the VMs need, for example:
+
+  ```hcl
+  provider "azurerm" {
+    features {}
+
+    resource_providers_to_register = [
+      "Microsoft.Compute",
+      "Microsoft.Network",
+      "Microsoft.Insights", # with vm_insights
+    ]
+  }
+  ```
+
+Everything else is new and optional, with the provider's default or a secure one: `os_managed_disk_id`
+(so `admin_username` is now optional, and required unless it is set); on the NIC
+`internal_dns_name_label`, `auxiliary_mode`, `auxiliary_sku`,
+`gateway_load_balancer_frontend_ip_configuration_id` and `additional_ip_configurations`;
+`os_disk.diff_disk_settings.placement`; on each data disk every remaining `azurerm_managed_disk`
+argument (sources, performance, sharing, bursting, security type, Azure Disk Encryption
+`encryption_settings`, network access) plus `write_accelerator_enabled` and
+`attachment_create_option` for the attachment, with `disk_size_gb` now needed only for an empty
+disk; `run_command` parameters, protected parameters, blob outputs and managed identities;
+`monitor_agent` settings for the agent extension; `vm_insights.data_collection_endpoint_id`,
+`data_collection_rule_description`, `data_collection_rule_kind`, `sampling_frequency_in_seconds`,
+`transform_kql`, `output_stream` and `built_in_transform`; and the timeouts above.
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - one VM with the secure defaults from a catalog image and
@@ -113,7 +191,8 @@ module "linux_vm" {
   vnet, forward and reverse private DNS with auto-registration, a free Developer bastion as the door,
   a firewalled vault holding ephemerally generated SSH keys (write-only, never in state), Log
   Analytics with VM Insights on every VM, and two hardened VMs exercising the full surface (catalog
-  and explicit images, data disks, spot, zones, static IPs, accelerated networking, run commands).
+  and explicit images, data disks, spot, zones, static IPs, accelerated networking, run commands,
+  timeouts).
 
 ## Developing
 
@@ -124,7 +203,8 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
-`just plan`, `just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
+`just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
+`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
 plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
 applies an example then always destroys it, defaulting to `minimal`, so nothing is left running).
 Releasing is also `just`:

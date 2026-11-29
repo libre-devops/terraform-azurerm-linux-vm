@@ -19,7 +19,8 @@ private DNS zones auto-registering every VM, a free Developer bastion as the onl
 anywhere), an NSG on the VM subnet admitting SSH only from inside the vnet, a key vault holding ephemerally generated SSH keys (both halves written
 write-only, the private key never touches Terraform state), Log Analytics with VM Insights wired to
 every VM through their system identities, and two hardened VMs exercising the full surface: a catalog
-image with data disks (auto LUNs) and a run command, and an explicit image reference with spot
+image with data disks (auto LUNs, closed to the network by default), timeouts and a run command,
+and an explicit image reference with spot
 pricing, a zone, a static private IP, accelerated networking, and a Premium OS disk. Run it with
 `just e2e complete`, which applies the stack then always destroys it.
 
@@ -60,14 +61,14 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
 
 module "network" {
   source  = "libre-devops/network/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -84,7 +85,7 @@ module "network" {
 # allows) with SSH admitted only from inside the vnet, which is where the bastion lives.
 module "nsg" {
   source  = "libre-devops/nsg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -114,7 +115,7 @@ module "nsg" {
 # Forward and reverse private DNS, auto-registering every VM in the vnet.
 module "private_dns" {
   source  = "libre-devops/private-dns-zone/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   tags              = module.tags.tags
@@ -147,7 +148,7 @@ module "private_dns" {
 # vnet-link updates can hold it in Updating.
 module "bastion" {
   source  = "libre-devops/bastion/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -165,7 +166,7 @@ module "bastion" {
 # The vault the generated SSH keys land in (write-only; the private key never touches state).
 module "keyvault" {
   source  = "libre-devops/keyvault/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -204,7 +205,7 @@ module "keyvault" {
 # SSH keys: generated ephemerally, both halves vaulted write-only, the public half feeding the VMs.
 module "ssh_key" {
   source  = "libre-devops/ssh-key/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -221,7 +222,7 @@ module "ssh_key" {
 # Observability: Log Analytics backing VM Insights for every VM below.
 module "log_analytics" {
   source  = "libre-devops/log-analytics-workspace/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -231,8 +232,15 @@ module "log_analytics" {
 }
 
 # The VMs: secure defaults throughout (SSH-only with the vaulted key, Trusted Launch, system
-# identities, managed boot diagnostics), VM Insights wired via the module, and the full per-VM
-# surface exercised across the pair.
+# identities, managed boot diagnostics, data disks closed to the network), VM Insights wired via the
+# module, and the full per-VM surface exercised across the pair.
+#
+# The remaining optionals need prerequisites this example does not build; set them when you have
+# those:
+#   vm_insights.data_collection_endpoint_id = <data collection endpoint id>  # Azure Monitor private link
+#   os_managed_disk_id                      = <existing OS disk id>          # instead of an image
+#   data_disks[*].network_access_policy     = "AllowPrivate"                 # with disk_access_id
+#   data_disks[*].disk_access_id            = <disk access id>
 module "linux_vm" {
   source = "../../"
 
@@ -257,8 +265,16 @@ module "linux_vm" {
 
       data_disks = {
         "datadisk01-${local.vm_app}" = { disk_size_gb = 32 }
-        "datadisk02-${local.vm_app}" = { disk_size_gb = 64, storage_account_type = "Premium_LRS", caching = "ReadOnly" }
+        "datadisk02-${local.vm_app}" = {
+          disk_size_gb         = 64
+          storage_account_type = "Premium_LRS"
+          caching              = "ReadOnly"
+          attachment_timeouts  = { create = "30m" }
+        }
       }
+
+      # Timeouts pass straight to the VM; the keys left out keep the provider's defaults.
+      timeouts = { create = "60m", delete = "60m" }
 
       run_command = {
         script = "echo \"provisioned $(hostname) at $(date -u +%FT%TZ)\""
@@ -298,41 +314,41 @@ module "linux_vm" {
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.23.0, < 5.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 4.23.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
-| <a name="module_bastion"></a> [bastion](#module\_bastion) | libre-devops/bastion/azurerm | ~> 4.0 |
-| <a name="module_keyvault"></a> [keyvault](#module\_keyvault) | libre-devops/keyvault/azurerm | ~> 4.0 |
+| ---- | ------ | ------- |
+| <a name="module_bastion"></a> [bastion](#module\_bastion) | libre-devops/bastion/azurerm | ~> 5.0 |
+| <a name="module_keyvault"></a> [keyvault](#module\_keyvault) | libre-devops/keyvault/azurerm | ~> 5.0 |
 | <a name="module_linux_vm"></a> [linux\_vm](#module\_linux\_vm) | ../../ | n/a |
-| <a name="module_log_analytics"></a> [log\_analytics](#module\_log\_analytics) | libre-devops/log-analytics-workspace/azurerm | ~> 4.0 |
-| <a name="module_network"></a> [network](#module\_network) | libre-devops/network/azurerm | ~> 4.0 |
-| <a name="module_nsg"></a> [nsg](#module\_nsg) | libre-devops/nsg/azurerm | ~> 4.0 |
-| <a name="module_private_dns"></a> [private\_dns](#module\_private\_dns) | libre-devops/private-dns-zone/azurerm | ~> 4.0 |
-| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 4.0 |
-| <a name="module_ssh_key"></a> [ssh\_key](#module\_ssh\_key) | libre-devops/ssh-key/azurerm | ~> 4.0 |
+| <a name="module_log_analytics"></a> [log\_analytics](#module\_log\_analytics) | libre-devops/log-analytics-workspace/azurerm | ~> 5.0 |
+| <a name="module_network"></a> [network](#module\_network) | libre-devops/network/azurerm | ~> 5.0 |
+| <a name="module_nsg"></a> [nsg](#module\_nsg) | libre-devops/nsg/azurerm | ~> 5.0 |
+| <a name="module_private_dns"></a> [private\_dns](#module\_private\_dns) | libre-devops/private-dns-zone/azurerm | ~> 5.0 |
+| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 5.0 |
+| <a name="module_ssh_key"></a> [ssh\_key](#module\_ssh\_key) | libre-devops/ssh-key/azurerm | ~> 5.0 |
 | <a name="module_tags"></a> [tags](#module\_tags) | libre-devops/tags/azurerm | ~> 4.0 |
 
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_deployed_branch"></a> [deployed\_branch](#input\_deployed\_branch) | Git branch the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_branch. | `string` | `""` | no |
 | <a name="input_deployed_repo"></a> [deployed\_repo](#input\_deployed\_repo) | Repository URL the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_repo. | `string` | `""` | no |
 | <a name="input_loc"></a> [loc](#input\_loc) | Outfix: short Azure region code used in resource names (for example uks). | `string` | `"uks"` | no |
@@ -342,7 +358,7 @@ module "linux_vm" {
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_bastion_dns_names"></a> [bastion\_dns\_names](#output\_bastion\_dns\_names) | The bastion's DNS name (the door to the VMs). |
 | <a name="output_data_collection_rule_id"></a> [data\_collection\_rule\_id](#output\_data\_collection\_rule\_id) | The VM Insights DCR the VMs are associated with. |
 | <a name="output_data_disk_ids"></a> [data\_disk\_ids](#output\_data\_disk\_ids) | Map of vm\|disk to managed disk id. |
