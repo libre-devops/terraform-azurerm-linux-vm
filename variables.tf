@@ -11,7 +11,7 @@ disks with no public network access and a DenyAll network access policy.
 
 IMAGE SELECTION, exactly one of:
 - source_image_simple: a friendly catalog key (Ubuntu2204, Ubuntu2404, Debian12, RHEL9, Sles15,
-  Rocky9; see the image_catalog_keys output), verified Gen2/Trusted Launch marketplace references.
+  AlmaLinux9, Rocky9; see the image_catalog_keys output), verified Gen2/Trusted Launch marketplace references.
   Rocky carries its marketplace plan automatically (accept with accept_marketplace_agreement).
 - source_image_reference: { publisher, offer, sku, version (default latest) } for anything else.
 - source_image_id: a custom or gallery image id.

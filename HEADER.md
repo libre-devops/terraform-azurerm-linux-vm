@@ -38,7 +38,7 @@ VMs keyed by name, each with its own NIC, built so the SECURE shape is the ZERO-
   plan-visible; the intended door is the bastion module's free Developer SKU.
 
 **The image catalog** replaces the old external "SKU calculator" modules: `source_image_simple`
-takes a friendly key (`Ubuntu2204`, `Ubuntu2404`, `Debian12`, `RHEL9`, `Sles15`, `Rocky9`; discover
+takes a friendly key (`Ubuntu2204`, `Ubuntu2404`, `Debian12`, `RHEL9`, `Sles15`, `AlmaLinux9`, `Rocky9`; discover
 them via the `image_catalog_keys` output) resolving to marketplace references verified against the
 live platform, all Gen2 and Trusted Launch capable; Rocky carries its marketplace plan
 automatically. `source_image_reference` and `source_image_id` remain first-class, `os_managed_disk_id`

@@ -1,8 +1,9 @@
 # The image catalog: friendly keys for the marketplace images people actually mean, replacing the old
 # external "SKU calculator" modules (CSV strings in a separate registry module) with one structured,
 # in-module map. Every reference was verified against the live marketplace (az vm image show) on
-# 2026-07-02: all are Gen2 (hyperVGeneration V2) and Trusted Launch capable, which matters because the
-# module defaults secure boot and vTPM on. Only Rocky carries a marketplace plan (it flows through).
+# 2026-07-02 (AlmaLinux on 2026-12-01): all are Gen2 (hyperVGeneration V2) and Trusted Launch capable,
+# which matters because the module defaults secure boot and vTPM on. Only Rocky carries a marketplace
+# plan (it flows through).
 #
 # Discover the keys with the image_catalog_keys output; pick one with source_image_simple. An entry
 # here never blocks anything: source_image_reference and source_image_id remain first-class for
@@ -39,6 +40,12 @@ locals {
       publisher = "SUSE"
       offer     = "sles-15-sp6"
       sku       = "gen2"
+      plan      = null
+    }
+    AlmaLinux9 = {
+      publisher = "almalinux"
+      offer     = "almalinux-x86_64"
+      sku       = "9-gen2"
       plan      = null
     }
     Rocky9 = {
