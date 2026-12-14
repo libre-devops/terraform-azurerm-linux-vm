@@ -264,8 +264,8 @@ module "linux_vm" {
       }]
 
       data_disks = {
-        "datadisk01-${local.vm_app}" = { disk_size_gb = 32 }
-        "datadisk02-${local.vm_app}" = {
+        "datadisk001-${local.vm_app}" = { disk_size_gb = 32 }
+        "datadisk002-${local.vm_app}" = {
           disk_size_gb         = 64
           storage_account_type = "Premium_LRS"
           caching              = "ReadOnly"

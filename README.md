@@ -128,7 +128,7 @@ module "linux_vm" {
   }
 
   linux_virtual_machines = {
-    "vm-ldo-app-uks-prd-001" = {
+    "vm-app-ldo-uks-prd-001" = {
       size                = "Standard_D2s_v5"
       admin_username      = "azureuser"
       source_image_simple = "Ubuntu2404"
@@ -137,7 +137,7 @@ module "linux_vm" {
         public_key = module.ssh_key.public_keys_openssh["ssh-ldo-uks-prd-001"]
       }]
       data_disks = {
-        "datadisk01-vm-ldo-app-uks-prd-001" = { disk_size_gb = 128 }
+        "datadisk001-vm-app-ldo-uks-prd-001" = { disk_size_gb = 128 }
       }
     }
   }
