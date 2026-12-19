@@ -201,7 +201,8 @@ module "log_analytics" {
 
 # The VMs: secure defaults throughout (SSH-only with the vaulted key, Trusted Launch, system
 # identities, managed boot diagnostics, data disks closed to the network), VM Insights wired via the
-# module, and the full per-VM surface exercised across the pair.
+# module (its rule gets a system identity too), and the full per-VM surface exercised across the
+# pair.
 #
 # The remaining optionals need prerequisites this example does not build; set them when you have
 # those:

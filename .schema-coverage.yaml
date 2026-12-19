@@ -88,11 +88,6 @@ exclusions:
       The module's rule is the fixed VM Insights rule, performance counters to Log Analytics; a
       storage_table_direct destination would make it a different rule. Manage any other rule with
       the libre-devops/data-collection module and associate it with the VMs there.
-  - path: azurerm_monitor_data_collection_rule.identity
-    reason: >-
-      A rule's managed identity only authenticates its direct-to-store destinations
-      (storage_blob_direct, storage_table_direct, event_hub_direct), which the VM Insights rule
-      never has; the agent sends to Log Analytics with the VM's own identity.
   - path: azurerm_monitor_data_collection_rule.stream_declaration
     reason: >-
       Stream declarations define custom streams for custom data; the VM Insights rule only uses the

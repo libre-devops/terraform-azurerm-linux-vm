@@ -3,9 +3,10 @@
 # authenticates with the VM's managed identity, which the module enables by default.
 
 # The rule is the fixed VM Insights rule: performance counters to Log Analytics. Its other data
-# sources, destinations, stream declarations and identity are not set, since they make it a different
-# rule (the Map data needs the Dependency agent, which this module does not install, and an identity
-# only serves direct-to-store destinations); terraform-azurerm-data-collection manages any other rule.
+# sources, destinations and stream declarations are not set, since they make it a different rule
+# (the Map data needs the Dependency agent, which this module does not install);
+# terraform-azurerm-data-collection manages any other rule. The rule has a system-assigned identity
+# unless vm_insights.data_collection_rule_identity says otherwise.
 resource "azurerm_monitor_data_collection_rule" "vm_insights" {
   count = local.create_dcr ? 1 : 0
 
@@ -39,6 +40,14 @@ resource "azurerm_monitor_data_collection_rule" "vm_insights" {
     transform_kql      = var.vm_insights.transform_kql
     output_stream      = var.vm_insights.output_stream
     built_in_transform = var.vm_insights.built_in_transform
+  }
+
+  dynamic "identity" {
+    for_each = local.dcr_identity == null ? [] : [local.dcr_identity]
+    content {
+      type         = identity.value.type
+      identity_ids = identity.value.identity_ids
+    }
   }
 
   timeouts {

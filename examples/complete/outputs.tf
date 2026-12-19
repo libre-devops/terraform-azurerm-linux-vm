@@ -8,6 +8,11 @@ output "data_collection_rule_id" {
   value       = module.linux_vm.data_collection_rule_id
 }
 
+output "data_collection_rule_principal_id" {
+  description = "The VM Insights DCR's system-assigned identity principal id."
+  value       = module.linux_vm.data_collection_rule_principal_id
+}
+
 output "data_disk_ids" {
   description = "Map of vm|disk to managed disk id."
   value       = module.linux_vm.data_disk_ids

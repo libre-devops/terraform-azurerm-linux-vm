@@ -3,6 +3,11 @@ output "data_collection_rule_id" {
   value       = local.vm_insights_enabled ? local.effective_dcr_id : null
 }
 
+output "data_collection_rule_principal_id" {
+  description = "The principal id of the system-assigned identity of the VM Insights data collection rule the module creates (null when it creates none, or the rule has no system-assigned identity)."
+  value       = try(azurerm_monitor_data_collection_rule.vm_insights[0].identity[0].principal_id, null)
+}
+
 output "data_disk_ids" {
   description = "Map of \"vm|disk\" to managed disk id."
   value       = { for k, d in azurerm_managed_disk.data : k => d.id }
@@ -14,7 +19,7 @@ output "data_disks" {
 }
 
 output "identity_principal_ids" {
-  description = "Map of VM name to the system-assigned identity principal id (what RBAC assignments target; null when the VM has no system identity)."
+  description = "Map of VM name to the principal id of its system-assigned identity (what RBAC assignments target; null where it has none: identity None or UserAssigned only)."
   value       = { for k, v in azurerm_linux_virtual_machine.this : k => try(v.identity[0].principal_id, null) }
 }
 

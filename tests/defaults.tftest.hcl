@@ -341,6 +341,49 @@ run "identity_flexibility" {
   }
 }
 
+# A UserAssigned identity without identity_ids is refused at plan time.
+run "rejects_user_assigned_identity_without_ids" {
+  command = plan
+
+  variables {
+    linux_virtual_machines = {
+      "vm-ua" = {
+        size                = "Standard_B2s"
+        admin_username      = "azureuser"
+        source_image_simple = "Ubuntu2404"
+        subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.Network/virtualNetworks/vnet-t/subnets/snet"
+        identity            = { type = "UserAssigned" }
+        admin_ssh_keys      = [{ public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCtbmPhzCR+ZpI/Y4H1IvPEI+tvGT4R5ReLtj5QZVcRXJiRdIbYsb6sjaYu8JcR6vzSHAlJcx0zmcSP4SR7HqtuXbODv+OvVpBCoil9LWbCfOgOQ6XZ3oSFYe8lFllbFLiM7I+ok+s7Cygnu58fil7pDdBFrS7DZRjvT87RrOX0dp2LDNNN7LYFy5nwHvkBv9z36q9RFGcP4e0XDNtU0+LGnolz4oDWkJt/0POaHIxnJJX7ge0r0bReZq/t1XRr/RrhPYk6gkWsSkfbwwxGPA2UdxFRDVn2aMx6Hz8gQfcHRS2kEvKRMIgQfBOmB6OInLCLaUZRWm5YdEBZXwtdREor example" }]
+      }
+    }
+  }
+
+  expect_failures = [var.linux_virtual_machines]
+}
+
+# identity_ids with a SystemAssigned identity is refused too.
+run "rejects_identity_ids_with_system_assigned" {
+  command = plan
+
+  variables {
+    linux_virtual_machines = {
+      "vm-sa" = {
+        size                = "Standard_B2s"
+        admin_username      = "azureuser"
+        source_image_simple = "Ubuntu2404"
+        subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.Network/virtualNetworks/vnet-t/subnets/snet"
+        identity = {
+          type         = "SystemAssigned"
+          identity_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-t"]
+        }
+        admin_ssh_keys = [{ public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCtbmPhzCR+ZpI/Y4H1IvPEI+tvGT4R5ReLtj5QZVcRXJiRdIbYsb6sjaYu8JcR6vzSHAlJcx0zmcSP4SR7HqtuXbODv+OvVpBCoil9LWbCfOgOQ6XZ3oSFYe8lFllbFLiM7I+ok+s7Cygnu58fil7pDdBFrS7DZRjvT87RrOX0dp2LDNNN7LYFy5nwHvkBv9z36q9RFGcP4e0XDNtU0+LGnolz4oDWkJt/0POaHIxnJJX7ge0r0bReZq/t1XRr/RrhPYk6gkWsSkfbwwxGPA2UdxFRDVn2aMx6Hz8gQfcHRS2kEvKRMIgQfBOmB6OInLCLaUZRWm5YdEBZXwtdREor example" }]
+      }
+    }
+  }
+
+  expect_failures = [var.linux_virtual_machines]
+}
+
 # cloud_init is base64-encoded for you.
 run "cloud_init_encoded" {
   command = apply
@@ -922,6 +965,83 @@ run "vm_insights_rule_defaults" {
     condition     = azurerm_monitor_data_collection_rule.vm_insights[0].kind == null && azurerm_monitor_data_collection_rule.vm_insights[0].data_sources[0].performance_counter[0].sampling_frequency_in_seconds == 60
     error_message = "The rule should stay OS-agnostic and sample every 60 seconds by default."
   }
+
+  assert {
+    condition     = azurerm_monitor_data_collection_rule.vm_insights[0].identity[0].type == "SystemAssigned"
+    error_message = "The created rule should get a system-assigned identity when data_collection_rule_identity is unset."
+  }
+}
+
+# data_collection_rule_identity = { type = "None" } leaves the rule without an identity block.
+run "vm_insights_rule_identity_none" {
+  command = plan
+
+  variables {
+    vm_insights = {
+      log_analytics_workspace_id    = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.OperationalInsights/workspaces/log-t"
+      data_collection_rule_identity = { type = "None" }
+    }
+    linux_virtual_machines = {
+      "vm-mon" = {
+        size                = "Standard_B2s"
+        admin_username      = "azureuser"
+        source_image_simple = "Ubuntu2404"
+        subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.Network/virtualNetworks/vnet-t/subnets/snet"
+        admin_ssh_keys      = [{ public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCtbmPhzCR+ZpI/Y4H1IvPEI+tvGT4R5ReLtj5QZVcRXJiRdIbYsb6sjaYu8JcR6vzSHAlJcx0zmcSP4SR7HqtuXbODv+OvVpBCoil9LWbCfOgOQ6XZ3oSFYe8lFllbFLiM7I+ok+s7Cygnu58fil7pDdBFrS7DZRjvT87RrOX0dp2LDNNN7LYFy5nwHvkBv9z36q9RFGcP4e0XDNtU0+LGnolz4oDWkJt/0POaHIxnJJX7ge0r0bReZq/t1XRr/RrhPYk6gkWsSkfbwwxGPA2UdxFRDVn2aMx6Hz8gQfcHRS2kEvKRMIgQfBOmB6OInLCLaUZRWm5YdEBZXwtdREor example" }]
+      }
+    }
+  }
+
+  assert {
+    condition     = length(azurerm_monitor_data_collection_rule.vm_insights[0].identity) == 0
+    error_message = "data_collection_rule_identity None should omit the rule's identity block."
+  }
+}
+
+# A UserAssigned rule identity without identity_ids is refused at plan time.
+run "rejects_rule_user_assigned_identity_without_ids" {
+  command = plan
+
+  variables {
+    vm_insights = {
+      log_analytics_workspace_id    = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.OperationalInsights/workspaces/log-t"
+      data_collection_rule_identity = { type = "UserAssigned" }
+    }
+    linux_virtual_machines = {
+      "vm-mon" = {
+        size                = "Standard_B2s"
+        admin_username      = "azureuser"
+        source_image_simple = "Ubuntu2404"
+        subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.Network/virtualNetworks/vnet-t/subnets/snet"
+        admin_ssh_keys      = [{ public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCtbmPhzCR+ZpI/Y4H1IvPEI+tvGT4R5ReLtj5QZVcRXJiRdIbYsb6sjaYu8JcR6vzSHAlJcx0zmcSP4SR7HqtuXbODv+OvVpBCoil9LWbCfOgOQ6XZ3oSFYe8lFllbFLiM7I+ok+s7Cygnu58fil7pDdBFrS7DZRjvT87RrOX0dp2LDNNN7LYFy5nwHvkBv9z36q9RFGcP4e0XDNtU0+LGnolz4oDWkJt/0POaHIxnJJX7ge0r0bReZq/t1XRr/RrhPYk6gkWsSkfbwwxGPA2UdxFRDVn2aMx6Hz8gQfcHRS2kEvKRMIgQfBOmB6OInLCLaUZRWm5YdEBZXwtdREor example" }]
+      }
+    }
+  }
+
+  expect_failures = [var.vm_insights]
+}
+
+# The rule identity shapes the rule the module creates, so it is refused with an existing rule.
+run "rejects_rule_identity_with_existing_dcr" {
+  command = plan
+
+  variables {
+    vm_insights = {
+      data_collection_rule_id       = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.Insights/dataCollectionRules/dcr-existing"
+      data_collection_rule_identity = { type = "None" }
+    }
+    linux_virtual_machines = {
+      "vm-mon" = {
+        size                = "Standard_B2s"
+        admin_username      = "azureuser"
+        source_image_simple = "Ubuntu2404"
+        subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-t/providers/Microsoft.Network/virtualNetworks/vnet-t/subnets/snet"
+        admin_ssh_keys      = [{ public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCtbmPhzCR+ZpI/Y4H1IvPEI+tvGT4R5ReLtj5QZVcRXJiRdIbYsb6sjaYu8JcR6vzSHAlJcx0zmcSP4SR7HqtuXbODv+OvVpBCoil9LWbCfOgOQ6XZ3oSFYe8lFllbFLiM7I+ok+s7Cygnu58fil7pDdBFrS7DZRjvT87RrOX0dp2LDNNN7LYFy5nwHvkBv9z36q9RFGcP4e0XDNtU0+LGnolz4oDWkJt/0POaHIxnJJX7ge0r0bReZq/t1XRr/RrhPYk6gkWsSkfbwwxGPA2UdxFRDVn2aMx6Hz8gQfcHRS2kEvKRMIgQfBOmB6OInLCLaUZRWm5YdEBZXwtdREor example" }]
+      }
+    }
+  }
+
+  expect_failures = [var.vm_insights]
 }
 
 run "rejects_rule_settings_with_existing_dcr" {

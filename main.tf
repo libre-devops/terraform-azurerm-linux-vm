@@ -155,9 +155,9 @@ resource "azurerm_linux_virtual_machine" "this" {
   vtpm_enabled               = each.value.vtpm_enabled
   encryption_at_host_enabled = each.value.encryption_at_host_enabled
 
-  # Flexible identity: SystemAssigned (the default), UserAssigned, both, or None (no block at all).
+  # System-assigned unless identity says otherwise; identity = { type = "None" } leaves the block out.
   dynamic "identity" {
-    for_each = each.value.identity.type != "None" ? [each.value.identity] : []
+    for_each = local.identities[each.key] == null ? [] : [local.identities[each.key]]
     content {
       type         = identity.value.type
       identity_ids = identity.value.identity_ids
@@ -260,7 +260,7 @@ resource "azurerm_linux_virtual_machine" "this" {
       error_message = "VM \"${each.key}\": source_image_simple must be one of the catalog keys: ${join(", ", sort(keys(local.image_catalog)))}."
     }
     precondition {
-      condition     = local.vm_insights_enabled && each.value.monitor_agent_enabled ? each.value.identity.type != "None" : true
+      condition     = local.vm_insights_enabled && each.value.monitor_agent_enabled ? local.identities[each.key] != null : true
       error_message = "VM \"${each.key}\": vm_insights needs a managed identity on the VM (the default SystemAssigned identity satisfies this); set monitor_agent_enabled = false to exclude an identity-less VM."
     }
   }

@@ -48,8 +48,8 @@ EVERYTHING ELSE: zone, availability_set_id, virtual_machine_scale_set_id, proxim
 capacity_reservation_group_id, dedicated_host_id / dedicated_host_group_id, platform_fault_domain,
 edge_zone; spot { max_bid_price, eviction_policy }; additional_capabilities (ultra SSD, hibernation);
 encryption_at_host_enabled (subscription feature-gated; see resource_provider_feature_registrations
-for the often-forgotten registration); identity (SystemAssigned by default, UserAssigned, both as
-"SystemAssigned, UserAssigned", or None for no identity at all); patching
+for the often-forgotten registration); identity (unset means SystemAssigned; { type = "None" } means
+no identity; UserAssigned or "SystemAssigned, UserAssigned" take identity_ids); patching
 (patch_mode default ImageDefault, patch_assessment_mode default AutomaticByPlatform, reboot_setting,
 bypass flag); license_type; user_data / custom_data; computer_name (defaults from the VM name);
 disk_controller_type; extensions_time_budget; gallery_applications; secrets (key vault certificates);
@@ -201,10 +201,11 @@ DESC
     vtpm_enabled               = optional(bool, true)
     encryption_at_host_enabled = optional(bool)
 
+    # Identity. Unset means SystemAssigned; type "None" means no identity.
     identity = optional(object({
-      type         = optional(string, "SystemAssigned")
+      type         = string
       identity_ids = optional(list(string))
-    }), {})
+    }))
 
     boot_diagnostics_enabled             = optional(bool, true)
     boot_diagnostics_storage_account_uri = optional(string)
@@ -446,8 +447,20 @@ DESC
   }
 
   validation {
-    condition     = alltrue([for v in values(var.linux_virtual_machines) : contains(["SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned", "None"], v.identity.type)])
-    error_message = "identity.type must be SystemAssigned, UserAssigned, \"SystemAssigned, UserAssigned\", or None."
+    condition = alltrue([
+      for v in values(var.linux_virtual_machines) :
+      v.identity == null || contains(["None", "SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned"], try(v.identity.type, ""))
+    ])
+    error_message = "identity.type must be None, SystemAssigned, UserAssigned or \"SystemAssigned, UserAssigned\" (leave identity unset for SystemAssigned)."
+  }
+
+  validation {
+    condition = alltrue([
+      for v in values(var.linux_virtual_machines) : v.identity == null ? true : (
+        strcontains(try(v.identity.type, ""), "UserAssigned") ? length(coalesce(try(v.identity.identity_ids, null), [])) > 0 : length(coalesce(try(v.identity.identity_ids, null), [])) == 0
+      )
+    ])
+    error_message = "identity_ids is required for a UserAssigned identity type and not allowed for None or SystemAssigned."
   }
 
   validation {
@@ -525,7 +538,9 @@ counters, shipped to Log Analytics."), data_collection_rule_kind (Linux or Windo
 which keeps the rule OS-agnostic and shareable), sampling_frequency_in_seconds (1 to 1800, default
 60), and the data flow's transform_kql, output_stream and built_in_transform (an ingestion-time
 transformation, for example to drop counters you do not need). data_collection_rule_timeouts sets
-the rule's timeouts; each key left unset uses the provider's default.
+the rule's timeouts; each key left unset uses the provider's default. data_collection_rule_identity
+is the rule's managed identity: unset means SystemAssigned, { type = "None" } means no identity, and
+UserAssigned or "SystemAssigned, UserAssigned" take identity_ids.
 
 The rule is the fixed VM Insights rule: for other data sources or destinations (syslog, event logs,
 custom logs, storage, event hubs, Azure Monitor workspaces), use the data-collection module.
@@ -542,6 +557,13 @@ DESC
     transform_kql                    = optional(string)
     output_stream                    = optional(string)
     built_in_transform               = optional(string)
+
+    # The created rule's identity. Unset means SystemAssigned; type "None" means no identity.
+    data_collection_rule_identity = optional(object({
+      type         = string
+      identity_ids = optional(list(string))
+    }))
+
     data_collection_rule_timeouts = optional(object({
       create = optional(string)
       read   = optional(string)
@@ -566,9 +588,25 @@ DESC
         try(var.vm_insights.transform_kql, null),
         try(var.vm_insights.output_stream, null),
         try(var.vm_insights.built_in_transform, null),
+        try(var.vm_insights.data_collection_rule_identity, null),
       ] : v == null
     ])
-    error_message = "vm_insights.data_collection_rule_name, data_collection_rule_description, data_collection_rule_kind, sampling_frequency_in_seconds, transform_kql, output_stream and built_in_transform shape the DCR the module creates, so they need log_analytics_workspace_id (an existing data_collection_rule_id is used as-is)."
+    error_message = "vm_insights.data_collection_rule_name, data_collection_rule_description, data_collection_rule_kind, sampling_frequency_in_seconds, transform_kql, output_stream, built_in_transform and data_collection_rule_identity shape the DCR the module creates, so they need log_analytics_workspace_id (an existing data_collection_rule_id is used as-is)."
+  }
+
+  validation {
+    condition = (
+      try(var.vm_insights.data_collection_rule_identity, null) == null ||
+      contains(["None", "SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned"], try(var.vm_insights.data_collection_rule_identity.type, ""))
+    )
+    error_message = "vm_insights.data_collection_rule_identity.type must be None, SystemAssigned, UserAssigned or \"SystemAssigned, UserAssigned\" (leave data_collection_rule_identity unset for SystemAssigned)."
+  }
+
+  validation {
+    condition = try(var.vm_insights.data_collection_rule_identity, null) == null ? true : (
+      strcontains(try(var.vm_insights.data_collection_rule_identity.type, ""), "UserAssigned") ? length(coalesce(try(var.vm_insights.data_collection_rule_identity.identity_ids, null), [])) > 0 : length(coalesce(try(var.vm_insights.data_collection_rule_identity.identity_ids, null), [])) == 0
+    )
+    error_message = "vm_insights.data_collection_rule_identity.identity_ids is required for a UserAssigned identity type and not allowed for None or SystemAssigned."
   }
 
   validation {

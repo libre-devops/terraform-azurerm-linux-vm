@@ -89,10 +89,26 @@ locals {
   # VMs with a run command configured.
   run_commands = { for k, v in var.linux_virtual_machines : k => v.run_command if v.run_command != null }
 
-  # VM Insights wiring: the agent goes on every VM that has not opted out; associations follow.
+  # System-assigned unless the caller says otherwise: identity = { type = "None" } opts out.
+  identities = {
+    for k, v in var.linux_virtual_machines : k => (
+      v.identity == null ? { type = "SystemAssigned", identity_ids = tolist(null) } :
+      v.identity.type == "None" ? null : v.identity
+    )
+  }
+
+  # VM Insights wiring: the agent goes on every VM that has not opted out and has an identity to
+  # authenticate with; associations follow.
   vm_insights_enabled = var.vm_insights != null
-  monitored_vms       = local.vm_insights_enabled ? { for k, v in var.linux_virtual_machines : k => v if v.monitor_agent_enabled && v.identity.type != "None" } : {}
+  monitored_vms       = local.vm_insights_enabled ? { for k, v in var.linux_virtual_machines : k => v if v.monitor_agent_enabled && local.identities[k] != null } : {}
   create_dcr          = local.vm_insights_enabled && try(var.vm_insights.data_collection_rule_id, null) == null
+
+  # The created rule's own identity, on the same convention as the VMs': unset means
+  # SystemAssigned, data_collection_rule_identity = { type = "None" } means none.
+  dcr_identity = (
+    try(var.vm_insights.data_collection_rule_identity, null) == null ? { type = "SystemAssigned", identity_ids = tolist(null) } :
+    var.vm_insights.data_collection_rule_identity.type == "None" ? null : var.vm_insights.data_collection_rule_identity
+  )
 
   # With a data collection endpoint set (Azure Monitor private link), every monitored VM is also
   # associated with it.

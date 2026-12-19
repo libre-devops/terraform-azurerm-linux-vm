@@ -30,7 +30,8 @@ VMs keyed by name, each with its own NIC, built so the SECURE shape is the ZERO-
 
 - **SSH-only authentication** (passwords are an explicit, plan-visible opt-in).
 - **Trusted Launch** (secure boot + vTPM) on by default.
-- **A system-assigned managed identity** on every VM (what the monitor agent and RBAC grants use).
+- **A system-assigned managed identity** on every VM (what the monitor agent and RBAC grants use),
+  and on the VM Insights data collection rule the module creates.
 - **Managed boot diagnostics** and **platform patch assessment** on by default.
 - **Data disks closed to the network**: no public network access and a `DenyAll` network access
   policy, where Azure's own default is `AllowAll` from anywhere. Opening a disk is plan-visible.
@@ -49,39 +50,40 @@ cannot manage, so the module leaves those arguments unset), and marketplace `pla
 **VM Insights in one attribute**: `vm_insights = { log_analytics_workspace_id = ... }` installs the
 Azure Monitor agent on every VM (per-VM opt-out), creates the VM Insights data collection rule (or
 associates an existing `data_collection_rule_id`), and associates each VM, using the VMs' managed
-identities. The created rule is named `dcr-vminsights-linux-<resource group>` (override with
-`data_collection_rule_name`), so windows-vm and linux-vm calls in one resource group no longer
-collide on it; the rule is OS-agnostic, so sharing one through `data_collection_rule_id` is the
-leanest shape when several calls send to the same workspace. For Azure Monitor private link,
-`data_collection_endpoint_id` sets the rule's endpoint and associates every monitored VM with it.
-The rule's description, kind, sampling interval and an ingestion-time transformation
-(`transform_kql`) are inputs too, and `monitor_agent` passes settings to each VM's agent extension
-(for example a user-assigned identity for the agent to authenticate with).
+identities. The created rule has a system-assigned identity of its own unless
+`data_collection_rule_identity` is set (`{ type = "None" }` for none). The created rule is named
+`dcr-vminsights-linux-<resource group>` (override with `data_collection_rule_name`), so windows-vm
+and linux-vm calls in one resource group no longer collide on it; the rule is OS-agnostic, so
+sharing one through `data_collection_rule_id` is the leanest shape when several calls send to the
+same workspace. For Azure Monitor private link, `data_collection_endpoint_id` sets the rule's
+endpoint and associates every monitored VM with it. The rule's description, kind, sampling interval
+and an ingestion-time transformation (`transform_kql`) are inputs too, and `monitor_agent` passes
+settings to each VM's agent extension (for example a user-assigned identity for the agent to
+authenticate with).
 
-**The rest of the surface**: flexible identity (SystemAssigned by default, UserAssigned, both, or
-None), a `cloud_init` convenience that base64-encodes plain cloud-init YAML for you (the
-often-forgotten step), data disks with auto-assigned LUNs, spot pricing, zones and every placement
-option (availability sets, VMSS attachment, proximity groups, capacity reservations, dedicated
-hosts), ASG associations, static private IPs, secondary IPv4 and IPv6 addresses, NVA auxiliary
-modes, gateway load balancer chaining, accelerated networking, encryption at host, gallery
-applications, key vault certificate secrets, termination and OS image notifications, modern run
-commands with parameters and blob output, and full patching controls. The often-forgotten
-subscription plumbing is opt-in and conditional too: `resource_provider_feature_registrations` (for
-example `Microsoft.Compute/EncryptionAtHost`, which a check reminds you about) and
-`resource_provider_registrations`, both documented as subscription-wide and single-owner. azurerm 5
-registers no resource providers by default, and the calling provider block's
-`resource_providers_to_register` is the usual place for the namespaces a stack needs; the module's
-`resource_provider_registrations` must not repeat one listed there, since azurerm refuses to manage
-a namespace the provider block registers itself.
+**The rest of the surface**: identity (unset means SystemAssigned, `{ type = "None" }` means none,
+and `UserAssigned` or `"SystemAssigned, UserAssigned"` take `identity_ids`), a `cloud_init`
+convenience that base64-encodes plain cloud-init YAML for you (the often-forgotten step), data disks
+with auto-assigned LUNs, spot pricing, zones and every placement option (availability sets, VMSS
+attachment, proximity groups, capacity reservations, dedicated hosts), ASG associations, static
+private IPs, secondary IPv4 and IPv6 addresses, NVA auxiliary modes, gateway load balancer chaining,
+accelerated networking, encryption at host, gallery applications, key vault certificate secrets,
+termination and OS image notifications, modern run commands with parameters and blob output, and
+full patching controls. The often-forgotten subscription plumbing is opt-in and conditional too:
+`resource_provider_feature_registrations` (for example `Microsoft.Compute/EncryptionAtHost`, which a
+check reminds you about) and `resource_provider_registrations`, both documented as subscription-wide
+and single-owner. azurerm 5 registers no resource providers by default, and the calling provider
+block's `resource_providers_to_register` is the usual place for the namespaces a stack needs; the
+module's `resource_provider_registrations` must not repeat one listed there, since azurerm refuses
+to manage a namespace the provider block registers itself.
 
 Every argument and block of every resource the module manages can be set through an input, except
 these, left out on purpose:
 
 - on the VM Insights data collection rule, the data sources other than the performance counters,
-  the destinations other than Log Analytics, `stream_declaration` and `identity`: they would make
-  it a different rule (the Map data needs the Dependency agent, which the module does not install,
-  and a rule identity only serves direct-to-store destinations). Use the data-collection module for
-  any other rule;
+  the destinations other than Log Analytics, and `stream_declaration`: they would make it a
+  different rule (the Map data needs the Dependency agent, which the module does not install). Use
+  the data-collection module for any other rule;
 - `data_collection_endpoint_id` on the rule association and `data_collection_rule_id` on the
   endpoint association: an association links a VM to exactly one rule or one endpoint, so each
   association sets one of the two;
@@ -143,6 +145,28 @@ module "linux_vm" {
   }
 }
 ```
+
+## Upgrading from 5.2.x to 5.3.0
+
+**System-assigned identity on the VM Insights rule.** The data collection rule the module creates
+(with `vm_insights.log_analytics_workspace_id`) now gets a system-assigned managed identity unless
+`vm_insights.data_collection_rule_identity` is set. An existing rule gains the identity in place on
+the next apply; it is not replaced. To keep the rule without one, add this line to `vm_insights`:
+
+```hcl
+data_collection_rule_identity = { type = "None" }
+```
+
+A rule passed in as `data_collection_rule_id` is not touched, and `data_collection_rule_identity`
+needs `log_analytics_workspace_id`, like the rule's other settings.
+
+**The VM `identity` input.** A VM that leaves `identity` unset still gets a system-assigned identity,
+so it plans as it did on 5.2.x. When `identity` is set, `type` is now required: `identity = {}` no
+longer means SystemAssigned, so leave `identity` out instead. The plan also checks what the provider
+or Azure refused at apply: `identity_ids` is required for a `UserAssigned` type and not allowed for
+`None` or `SystemAssigned`.
+
+The new `data_collection_rule_principal_id` output gives the rule's system-assigned principal id.
 
 ## Upgrading from 4.x
 

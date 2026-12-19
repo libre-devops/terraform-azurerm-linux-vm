@@ -233,7 +233,8 @@ module "log_analytics" {
 
 # The VMs: secure defaults throughout (SSH-only with the vaulted key, Trusted Launch, system
 # identities, managed boot diagnostics, data disks closed to the network), VM Insights wired via the
-# module, and the full per-VM surface exercised across the pair.
+# module (its rule gets a system identity too), and the full per-VM surface exercised across the
+# pair.
 #
 # The remaining optionals need prerequisites this example does not build; set them when you have
 # those:
@@ -361,6 +362,7 @@ module "linux_vm" {
 | ---- | ----------- |
 | <a name="output_bastion_dns_names"></a> [bastion\_dns\_names](#output\_bastion\_dns\_names) | The bastion's DNS name (the door to the VMs). |
 | <a name="output_data_collection_rule_id"></a> [data\_collection\_rule\_id](#output\_data\_collection\_rule\_id) | The VM Insights DCR the VMs are associated with. |
+| <a name="output_data_collection_rule_principal_id"></a> [data\_collection\_rule\_principal\_id](#output\_data\_collection\_rule\_principal\_id) | The VM Insights DCR's system-assigned identity principal id. |
 | <a name="output_data_disk_ids"></a> [data\_disk\_ids](#output\_data\_disk\_ids) | Map of vm\|disk to managed disk id. |
 | <a name="output_identity_principal_ids"></a> [identity\_principal\_ids](#output\_identity\_principal\_ids) | Map of VM name to system identity principal id (RBAC targets). |
 | <a name="output_ids"></a> [ids](#output\_ids) | Map of VM name to resource id. |
