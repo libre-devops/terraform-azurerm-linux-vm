@@ -540,7 +540,8 @@ which keeps the rule OS-agnostic and shareable), sampling_frequency_in_seconds (
 transformation, for example to drop counters you do not need). data_collection_rule_timeouts sets
 the rule's timeouts; each key left unset uses the provider's default. data_collection_rule_identity
 is the rule's managed identity: unset means SystemAssigned, { type = "None" } means no identity, and
-UserAssigned or "SystemAssigned, UserAssigned" take identity_ids.
+UserAssigned takes identity_ids. azurerm takes one identity type on a data collection rule, so
+"SystemAssigned, UserAssigned" is refused.
 
 The rule is the fixed VM Insights rule: for other data sources or destinations (syslog, event logs,
 custom logs, storage, event hubs, Azure Monitor workspaces), use the data-collection module.
@@ -597,9 +598,9 @@ DESC
   validation {
     condition = (
       try(var.vm_insights.data_collection_rule_identity, null) == null ||
-      contains(["None", "SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned"], try(var.vm_insights.data_collection_rule_identity.type, ""))
+      contains(["None", "SystemAssigned", "UserAssigned"], try(var.vm_insights.data_collection_rule_identity.type, ""))
     )
-    error_message = "vm_insights.data_collection_rule_identity.type must be None, SystemAssigned, UserAssigned or \"SystemAssigned, UserAssigned\" (leave data_collection_rule_identity unset for SystemAssigned)."
+    error_message = "vm_insights.data_collection_rule_identity.type must be None, SystemAssigned or UserAssigned (leave it unset for SystemAssigned). azurerm takes one identity type on a data collection rule, not both."
   }
 
   validation {

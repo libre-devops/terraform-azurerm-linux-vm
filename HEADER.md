@@ -51,7 +51,8 @@ cannot manage, so the module leaves those arguments unset), and marketplace `pla
 Azure Monitor agent on every VM (per-VM opt-out), creates the VM Insights data collection rule (or
 associates an existing `data_collection_rule_id`), and associates each VM, using the VMs' managed
 identities. The created rule has a system-assigned identity of its own unless
-`data_collection_rule_identity` is set (`{ type = "None" }` for none). The created rule is named
+`data_collection_rule_identity` is set (`{ type = "None" }` for none, or `UserAssigned` with
+`identity_ids`; a data collection rule takes one identity type, not both). The created rule is named
 `dcr-vminsights-linux-<resource group>` (override with `data_collection_rule_name`), so windows-vm
 and linux-vm calls in one resource group no longer collide on it; the rule is OS-agnostic, so
 sharing one through `data_collection_rule_id` is the leanest shape when several calls send to the
@@ -158,7 +159,9 @@ data_collection_rule_identity = { type = "None" }
 ```
 
 A rule passed in as `data_collection_rule_id` is not touched, and `data_collection_rule_identity`
-needs `log_analytics_workspace_id`, like the rule's other settings.
+needs `log_analytics_workspace_id`, like the rule's other settings. The rule takes one identity
+type: `None`, `SystemAssigned` or `UserAssigned` (with `identity_ids`). azurerm refuses
+`"SystemAssigned, UserAssigned"` on a data collection rule, so the plan does too.
 
 **The VM `identity` input.** A VM that leaves `identity` unset still gets a system-assigned identity,
 so it plans as it did on 5.2.x. When `identity` is set, `type` is now required: `identity = {}` no
